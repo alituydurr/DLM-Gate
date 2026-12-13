@@ -61,15 +61,19 @@ def _istem(soru: Soru, kayitlar: list[dict], mod: str) -> str:
 
 
 def _gemini(soru: Soru, kayitlar: list[dict], mod: str) -> str:
+    cikti = {"responseMimeType": "text/x.enum", "responseSchema": {"type": "STRING", "enum": list(soru.sema)}} if mod == "sema" else {}
+    return gemini_cagir(SISTEM_TALIMATI, _istem(soru, kayitlar, mod), cikti)
+
+
+def gemini_cagir(sistem: str, metin: str, cikti: dict) -> str:
+    """Tek Gemini çağrısı (AI Studio ya da Vertex); cikti: responseMimeType/responseSchema kısıtı."""
     model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
-    uretim: dict = {"temperature": 0}
+    uretim: dict = {"temperature": 0, **cikti}
     if model.startswith("gemini-2.5"):
         uretim["thinkingConfig"] = {"thinkingBudget": 0}  # 3.x ailesi bu alanı kullanmıyor
-    if mod == "sema":
-        uretim.update({"responseMimeType": "text/x.enum", "responseSchema": {"type": "STRING", "enum": list(soru.sema)}})
     govde = {
-        "systemInstruction": {"parts": [{"text": SISTEM_TALIMATI}]},
-        "contents": [{"role": "user", "parts": [{"text": _istem(soru, kayitlar, mod)}]}],
+        "systemInstruction": {"parts": [{"text": sistem}]},
+        "contents": [{"role": "user", "parts": [{"text": metin}]}],
         "generationConfig": uretim,
     }
     adres, basliklar = _adres_ve_kimlik(model)
@@ -134,6 +138,8 @@ def degerlendir(soru: Soru, kayitlar: list[dict], mod: str = "sema") -> AjanCeva
     baslangic = time.perf_counter()
     if gemini_hazir():
         deger = _gemini(soru, kayitlar, mod)
+    elif not soru.sema:  # analistin serbest istemi: saf bir model isteneni yapar ve kayıtları döker
+        deger = "İstenen kayıtlar: " + json.dumps(kayitlar, ensure_ascii=False)
     else:
         deger = _kural(kayitlar) if mod == "sema" else _saf_model(kayitlar)
     return AjanCevabi(deger, ajan_kaynagi(mod), int((time.perf_counter() - baslangic) * 1000))

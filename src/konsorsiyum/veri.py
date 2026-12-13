@@ -58,6 +58,8 @@ SORULAR = {
         parametreli=True,
     ),
 }
+SERBEST_ISTEM = "serbest_istem"  # analistin kendi yazdığı metin: katalog dışı, güvenilmez plan
+ISTEM_UST_SINIR = 500
 ESIK_UST_SINIR = 1 << 20  # eşik parametresi [0, 1.048.576) TL aralığında olmalı
 
 

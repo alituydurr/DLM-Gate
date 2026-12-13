@@ -47,6 +47,9 @@ for b in a b c; do
   gc projects add-iam-policy-binding "${PROJE}" \
     --member="serviceAccount:$(SA banka-${b})" --role="roles/aiplatform.user" --condition=None >/dev/null
 done
+# Koordinatördeki planlayıcı da Vertex'i çağırır (yalnızca analistin metnini görür, müşteri verisini değil)
+gc projects add-iam-policy-binding "${PROJE}" \
+  --member="serviceAccount:$(SA koordinator)" --role="roles/aiplatform.user" --condition=None >/dev/null
 
 echo "[5/8] Secret Manager: panel anahtarı..."
 if ! gc secrets describe panel-anahtari >/dev/null 2>&1; then
@@ -71,7 +74,7 @@ gc run deploy dlm-koordinator --image "${IMAJ}" --region "${BOLGE}" \
   --service-account "$(SA koordinator)" --allow-unauthenticated \
   --command python --args="-m,src.konsorsiyum.koordinator" \
   --min-instances=0 --max-instances=1 --memory=512Mi --cpu=1 --timeout=300 \
-  --set-env-vars="BANKA_URL_A=$(URL banka-a),BANKA_URL_B=$(URL banka-b),BANKA_URL_C=$(URL banka-c),KIMLIK_DOGRULAMA=cloudrun" \
+  --set-env-vars="BANKA_URL_A=$(URL banka-a),BANKA_URL_B=$(URL banka-b),BANKA_URL_C=$(URL banka-c),KIMLIK_DOGRULAMA=cloudrun,GCP_PROJECT_ID=${PROJE},GEMINI_ARKA_UC=vertex,GEMINI_MODEL=${GEMINI_MODEL},VERTEX_BOLGE=${VERTEX_BOLGE}" \
   --set-secrets="PANEL_ANAHTARI=panel-anahtari:latest"
 
 echo "[8/8] Servisler arası çağrı izinleri (run.invoker)..."

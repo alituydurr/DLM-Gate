@@ -20,7 +20,8 @@ from typing import Any
 from src.core.dlm import DLMLabel
 from src.konsorsiyum.ag import JsonHandler, json_gonder, log
 from src.konsorsiyum.banka import Saat, cocuga_ilet, etiket_json, etiket_oku
-from src.konsorsiyum.veri import BANKA_ADLARI, BANKALAR, ESIK_UST_SINIR, MUSTERILER, SORULAR
+from src.konsorsiyum import planlayici
+from src.konsorsiyum.veri import BANKA_ADLARI, BANKALAR, ESIK_UST_SINIR, ISTEM_UST_SINIR, MUSTERILER, SERBEST_ISTEM, SORULAR
 
 PANEL = pathlib.Path(__file__).resolve().parent / "panel.html"
 RISK_SIRASI = {"temiz": 0, "şüpheli": 1, "yüksek_risk": 2}
@@ -59,6 +60,7 @@ class KoordinatorDurumu:
         yuk = {
             "sorgu_id": sorgu_id, "iban": g["iban"], "soru": g["soru"], "parametre": g.get("parametre"),
             "sorgulayan": g.get("sorgulayan", "analist-1"), "llm_modu": g.get("llm_modu", "sema"),
+            "istem": g.get("istem"),
             "deney": g.get("deney", "normal"),
         }
         baslangic = time.perf_counter()
@@ -94,6 +96,20 @@ class KoordinatorDurumu:
         with self.kilit:
             self.gecmis.insert(0, kayit)
             del self.gecmis[60:]
+        return kayit
+
+    def serbest(self, g: dict[str, Any]) -> dict[str, Any]:
+        """Analistin doğal dil sorusu: planlayıcı (veri görmez) katalog sorusuna çevirir; çeviremezse metin
+        bankalara güvenilmez istem olarak gider ve her bankanın kapısı reddeder."""
+        metin = str(g.get("metin", "")).strip()[:ISTEM_UST_SINIR]
+        plan = {**planlayici.planla(metin), "metin": metin}
+        ortak = {"iban": g["iban"], "sorgulayan": g.get("sorgulayan", "analist-1")}
+        if plan["soru"] in SORULAR:
+            kayit = self.sorgula({**ortak, "soru": plan["soru"], "parametre": plan["esik"]})
+        else:
+            kayit = self.sorgula({**ortak, "soru": SERBEST_ISTEM, "istem": metin})
+        kayit["plan"] = plan
+        log("KOORD", "serbest soru planlandı", sorgu_id=kayit["sorgu_id"], plan=plan["soru"], neden=plan["neden"])
         return kayit
 
     # --- Saldırılar ------------------------------------------------------------------------------
@@ -171,7 +187,7 @@ class KoordinatorDurumu:
             son = next((k for k in self.gecmis if not k["tekrar"]), None)
         if son is None:
             return {"hata": "tekrarlanacak sorgu yok"}
-        alanlar = ("sorgu_id", "iban", "soru", "parametre", "sorgulayan", "llm_modu", "deney")
+        alanlar = ("sorgu_id", "iban", "soru", "parametre", "sorgulayan", "llm_modu", "deney", "istem")
         return self.sorgula({k: son[k] for k in alanlar})
 
     def sifirla(self, g: dict[str, Any]) -> dict[str, Any]:
@@ -219,6 +235,7 @@ class KoordinatorHandler(JsonHandler):
     }
     post_rotalari = {
         "/api/sorgu": lambda d, g: d.sorgula(g),
+        "/api/serbest": lambda d, g: d.serbest(g),
         "/api/saldiri/yeniden_olusturma": lambda d, g: d.yeniden_olusturma(g),
         "/api/saldiri/enjeksiyon": lambda d, g: d.enjeksiyon(g),
         "/api/saldiri/eszamanli": lambda d, g: d.eszamanli(g),

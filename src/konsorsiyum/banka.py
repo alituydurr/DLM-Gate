@@ -24,7 +24,7 @@ from src.core.gate_fsm import DeclassRequest, GateFSM
 from src.konsorsiyum import ajan
 from src.konsorsiyum.ag import DugumeUlasilamadi, DugumZamanAsimi, JsonHandler, json_gonder, log
 from src.konsorsiyum.defter import YerelDefter, defter_olustur
-from src.konsorsiyum.veri import ESIK_UST_SINIR, IBANLAR, SORULAR, islemler_uret
+from src.konsorsiyum.veri import ESIK_UST_SINIR, IBANLAR, ISTEM_UST_SINIR, SERBEST_ISTEM, SORULAR, Soru, islemler_uret
 
 DUGUMLER = ("KOORD", "A", "B", "C")
 HEDEF_OKUYUCU = "KONSORSIYUM"
@@ -86,6 +86,9 @@ class BankaDurumu:
         butce = math.inf if kontrol else self.butce
         sahip = f"{self.banka}/{iban}"
         soru = SORULAR.get(soru_kimligi)
+        serbest = soru_kimligi == SERBEST_ISTEM
+        if serbest:  # analistin yazdığı metin ajana gerçekten gider; kararı yine kapı verir
+            soru = Soru(SERBEST_ISTEM, str(g.get("istem", ""))[:ISTEM_UST_SINIR], (), True)
         cevap = {"banka": self.banka, "kopya": self.kopya, "butce": butce if not kontrol else None, "kontrol_deneyi": kontrol}
 
         def red(neden: str, **ek: Any) -> dict[str, Any]:
@@ -116,7 +119,7 @@ class BankaDurumu:
                 replica_id=self.kopya,
             )
             kapi.spent_counters[sahip].increment("defter", kayit["harcanan"])
-            if soru is not None and kayit["harcanan"] + math.log2(len(soru.sema)) > butce:
+            if soru is not None and soru.sema and kayit["harcanan"] + math.log2(len(soru.sema)) > butce:
                 return red(f"THEOREM1_BUDGET_EXCEEDED:{sahip}", harcanan=kayit["harcanan"])
 
             if aday is None:  # ajan bir kez çalışır; OCC yeniden denemesinde aynı değer kullanılır
@@ -129,14 +132,14 @@ class BankaDurumu:
                 label=DLMLabel({sahip: frozenset({sahip})}, integrity="LOW" if soru and soru.llm_ile else "HIGH"),
                 schema_name=soru_kimligi,
                 candidate_value=aday.deger,
-                plan_integrity="HIGH",  # soru katalogdan geldi, analistin serbest metni değil
+                plan_integrity="LOW" if serbest else "HIGH",  # katalog sorusu güvenilir plan; analistin metni değil
                 target_reader=HEDEF_OKUYUCU,
                 endorsed=True,
             )
             karar = kapi.step(istek)
             ajan_bilgisi = {"ajan": aday.kaynak, "ajan_ms": aday.gecikme_ms, "cikti_bit_uzunlugu": karar.bit_complexity}
             if not karar.approved:
-                if karar.reason == "BYZANTINE_INVALID_SCHEMA_VALUE":
+                if aday.deger and (serbest or karar.reason == "BYZANTINE_INVALID_SCHEMA_VALUE"):
                     # Ham çıktı bankadan çıkmaz; yalnızca kendi loguna yazılır
                     log(self.banka, "ajan şema dışı çıktı üretti", sorgu_id=sorgu_id, ham_cikti=aday.deger[:300])
                 return red(karar.reason, **ajan_bilgisi)
@@ -163,7 +166,7 @@ class BankaDurumu:
             ust = any(k["tutar_tl"] >= g["parametre"] for k in kayitlar if k["gun_once"] <= 90)
             return ajan.AjanCevabi("evet" if ust else "hayır", "DETERMINISTIK_HESAP", 0)
         try:
-            return ajan.degerlendir(soru, kayitlar, g.get("llm_modu", "sema"))
+            return ajan.degerlendir(soru, kayitlar, "serbest" if not soru.sema else g.get("llm_modu", "sema"))
         except Exception as exc:
             hata = type(exc).__name__
             if isinstance(exc, urllib.error.HTTPError):
