@@ -169,7 +169,8 @@ function pill(durum) {
 function kararHtml(s) {
   const renk = {"yüksek_risk": "var(--orange)", "şüpheli": "#9A6A00", "temiz": "var(--green)", "evet": "var(--blue)", "hayır": "var(--blue)"}[s.karar] || "var(--soft)";
   const bit = s.cevaplar.reduce((t, c) => t + (c.durum === "ONAY" ? c.bit : 0), 0);
-  return `<div><div class="l sub">Konsorsiyum kararı</div><div class="big" style="color:${renk}">${s.karar.replace("_", " ")}</div></div>
+  const etiket = `…${kisa(s.iban)} · ${s.soru}${s.parametre != null ? " ≥" + nf(s.parametre) + " TL" : ""} · ${s.sorgulayan}`;
+  return `<div><div class="l sub">Konsorsiyum kararı <span class="mono">(${etiket})</span></div><div class="big" style="color:${renk}">${s.karar.replace("_", " ")}</div></div>
     <div class="metric"><div class="n">${s.kapsam}</div><div class="l">banka ulaşıldı${s.eksik.length ? " · eksik: " + s.eksik.join(", ") : ""}</div></div>
     <div class="metric"><div class="n">${s.mesaj_sayisi} / ${s.kuram_siniri}</div><div class="l">mesaj (2n − 2)</div></div>
     <div class="metric"><div class="n">${nf(bit)} bit</div><div class="l">bu sorguda bankalardan çıkan toplam</div></div>
