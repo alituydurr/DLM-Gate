@@ -3,3 +3,7 @@ presentation/
 **/__pycache__/
 *.md
 ozel/
+*.pdf
+*.pptx
+*.docx
+.github/

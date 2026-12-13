@@ -1,0 +1,42 @@
+# DLM-Gate v1: bankalar arası konsorsiyum. 4 ayrı konteyner, aralarında yalnızca HTTP.
+#   docker compose -f docker/docker-compose.konsorsiyum.yml up -d --build   → panel http://127.0.0.1:8100
+#   docker compose -f docker/docker-compose.konsorsiyum.yml stop banka-b    → B gerçekten çöker (bağlantı reddi)
+# Gerçek Gemini için önce kabukta GEMINI_API_KEY tanımlayın; yoksa bankalar kural tabanlı ajanla çalışır.
+
+x-banka: &banka
+  build:
+    context: ..
+    dockerfile: Dockerfile
+  command: ["python", "-m", "src.konsorsiyum.banka"]
+  restart: "no"
+
+services:
+  banka-a:
+    <<: *banka
+    container_name: dlm-banka-a
+    environment: { BANKA: A, PORT: "8080", BUTCE_BIT: "6", GEMINI_API_KEY: "${GEMINI_API_KEY:-}" }
+
+  banka-b:
+    <<: *banka
+    container_name: dlm-banka-b
+    environment: { BANKA: B, PORT: "8080", BUTCE_BIT: "6", GEMINI_API_KEY: "${GEMINI_API_KEY:-}" }
+
+  banka-c:
+    <<: *banka
+    container_name: dlm-banka-c
+    environment: { BANKA: C, PORT: "8080", BUTCE_BIT: "6", GEMINI_API_KEY: "${GEMINI_API_KEY:-}" }
+
+  koordinator:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: dlm-koordinator
+    command: ["python", "-m", "src.konsorsiyum.koordinator"]
+    ports:
+      - "8100:8080"
+    environment:
+      PORT: "8080"
+      BANKA_URL_A: http://banka-a:8080
+      BANKA_URL_B: http://banka-b:8080
+      BANKA_URL_C: http://banka-c:8080
+    depends_on: [banka-a, banka-b, banka-c]

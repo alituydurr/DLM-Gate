@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DLM-Gate v1 · Bankalar Arası Konsorsiyum</title>
+<style>
+  :root {
+    --bg: #FAFAF8; --alt: #EFF2F6; --card: #FFFEFC; --line: #D5DBE3;
+    --ink: #1B2433; --soft: #5A6475; --blue: #2457A6; --blue-bg: #E8EFFA;
+    --orange: #B4491F; --orange-bg: #FBEDE6; --green: #1F7A55; --green-bg: #E7F4EE; --gray-bg: #EEEFF1;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.45; }
+  .wrap { max-width: 1360px; margin: 0 auto; padding: 22px 20px 40px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+  h1 { font-size: 25px; font-weight: 700; letter-spacing: -0.5px; }
+  .sub { color: var(--soft); font-size: 14px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px; background: var(--alt); color: var(--soft); }
+  .chip.on { background: var(--blue-bg); color: var(--blue); }
+  .chip.warn { background: var(--orange-bg); color: var(--orange); }
+  button { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 13px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button.primary:hover:not(:disabled) { color: #fff; opacity: .92; }
+  button.danger { color: var(--orange); }
+  button:disabled { opacity: .5; cursor: wait; }
+  select, input { font: inherit; font-size: 14px; padding: 7px 9px; border-radius: 9px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); }
+  label { font-size: 12.5px; color: var(--soft); font-weight: 600; display: block; margin-bottom: 3px; }
+  #story { background: var(--alt); border-radius: 12px; padding: 13px 16px; margin-bottom: 16px; font-size: 15px; min-height: 48px; }
+  #story.error { background: var(--orange-bg); color: var(--orange); }
+  .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+  .card { background: var(--card); border: 1.5px solid var(--line); border-radius: 14px; padding: 15px 17px; min-width: 0; }
+  .s4 { grid-column: span 4; } .s5 { grid-column: span 5; } .s7 { grid-column: span 7; } .s8 { grid-column: span 8; } .s12 { grid-column: span 12; }
+  h2 { font-size: 15px; font-weight: 700; margin-bottom: 11px; }
+  h2 span { color: var(--soft); font-weight: 500; }
+  .form { display: grid; grid-template-columns: 1.4fr 1.4fr 1fr 1fr 0.9fr auto; gap: 10px; align-items: end; }
+  .form select, .form input { width: 100%; }
+  .verdict { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1.5px solid var(--alt); }
+  .verdict .big { font-size: 30px; font-weight: 700; }
+  .metric .n { font-size: 26px; font-weight: 700; color: var(--blue); line-height: 1.1; }
+  .metric .l { font-size: 12.5px; color: var(--soft); }
+  .banks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .bank { border: 1.5px solid var(--line); border-radius: 12px; padding: 11px 13px; }
+  .bank.down { border-color: var(--orange); background: var(--orange-bg); }
+  .bank h3 { font-size: 15px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .budget { display: grid; grid-template-columns: 74px 1fr 58px; gap: 8px; align-items: center; margin: 5px 0; font-size: 12.5px; }
+  .bar { height: 10px; background: var(--alt); border-radius: 999px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--blue); border-radius: 999px; transition: width .4s; }
+  .bar i.full { background: var(--orange); }
+  .v { color: var(--soft); text-align: right; }
+  .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; color: var(--soft); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--soft); padding: 6px 7px; border-bottom: 1.5px solid var(--line); white-space: nowrap; }
+  td { padding: 6px 7px; border-bottom: 1px solid var(--alt); vertical-align: top; }
+  .empty { color: var(--soft); padding: 8px 4px; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .ok { background: var(--green-bg); color: var(--green); }
+  .no { background: var(--orange-bg); color: var(--orange); }
+  .info { background: var(--blue-bg); color: var(--blue); }
+  .gray { background: var(--gray-bg); color: var(--soft); }
+  .attacks { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+  .steps span { font-size: 12px; padding: 3px 7px; border-radius: 6px; }
+  .note { font-size: 12.5px; color: var(--soft); margin-top: 8px; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .compare > div { background: var(--alt); border-radius: 10px; padding: 10px 12px; }
+  @media (max-width: 1000px) { .s4, .s5, .s7, .s8 { grid-column: span 12; } .form { grid-template-columns: 1fr 1fr; } .banks { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>DLM-Gate v1 · Bankalar Arası Dolandırıcılık Konsorsiyumu</h1>
+      <div class="sub">Üç banka müşteri verisini paylaşmadan "bu IBAN şüpheli mi?" sorusuna birlikte cevap verir. Her cevap en fazla 2 bit, her bankanın IBAN başına bütçesi sınırlı.</div>
+    </div>
+    <div class="chips" id="chips"></div>
+  </header>
+
+  <div id="story">Bir müşteri ve soru seçip <b>Sorgula</b>'ya basın, ya da aşağıdan bir saldırı senaryosu çalıştırın.</div>
+
+  <div class="grid">
+    <section class="card s12">
+      <h2>Analist sorgusu <span>· analist yalnızca katalogdaki soruyu seçebilir, serbest soru yazamaz</span></h2>
+      <div class="form">
+        <div><label>Müşteri (sentetik IBAN)</label><select id="iban"></select></div>
+        <div><label>Soru</label><select id="soru"></select></div>
+        <div><label>Eşik (TL)</label><input id="parametre" type="number" value="100000" min="0"></div>
+        <div><label>Sorgulayan</label><input id="sorgulayan" value="analist-1"></div>
+        <div><label>Ajan çıktısı</label><select id="llm_modu"><option value="sema">Şemayla kısıtlı</option><option value="serbest">Kısıtsız (deney)</option></select></div>
+        <div><button class="primary" onclick="sorgula()">Sorgula</button></div>
+      </div>
+      <div class="verdict" id="verdict"><span class="empty">Henüz sorgu yok.</span></div>
+    </section>
+
+    <section class="card s12">
+      <h2>Bankalar <span>· her biri ayrı süreç / ayrı Cloud Run servisi; çubuklar IBAN başına harcanan bit</span></h2>
+      <div class="banks" id="banks"></div>
+    </section>
+
+    <section class="card s7">
+      <h2>Son sorguda bankaların cevabı <span>· operatör görünümü; analist yalnızca birleşik kararı görür</span></h2>
+      <div id="answers"><div class="empty">—</div></div>
+      <div class="note" id="label"></div>
+    </section>
+
+    <section class="card s5">
+      <h2>Yayılan ağaç mesajları <span>· KOORD → A → C, KOORD → B</span></h2>
+      <div id="messages"><div class="empty">—</div></div>
+    </section>
+
+    <section class="card s12">
+      <h2>Saldırı ve hata senaryoları</h2>
+      <div class="attacks">
+        <button onclick="saldiri('yeniden_olusturma', {})">1 · Yeniden oluşturma (bütçeli)</button>
+        <button onclick="saldiri('yeniden_olusturma', {butcesiz: true})">1b · Aynısı, bütçesiz kontrol</button>
+        <button onclick="saldiri('yeniden_olusturma', {sybil: true})">2 · Sybil (3 farklı hesap)</button>
+        <button onclick="saldiri('enjeksiyon', {})">3 · Enjeksiyon</button>
+        <button onclick="saldiri('eszamanli', {n: 10})">4 · 10 eşzamanlı sorgu</button>
+        <button onclick="tekrar()">5 · Son sorguyu aynı kimlikle tekrar gönder</button>
+        <button class="danger" onclick="sifirla()">Bütçeleri sıfırla</button>
+      </div>
+      <div id="attack"><div class="empty">Bir senaryo seçin. Senaryolar sıradan bir analistin kullandığı API'yi kullanır.</div></div>
+    </section>
+
+    <section class="card s12">
+      <h2>Sorgu geçmişi</h2>
+      <div id="history"><div class="empty">—</div></div>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const anahtar = new URLSearchParams(location.search).get("anahtar") || localStorage.getItem("panelAnahtari") || "";
+if (anahtar) localStorage.setItem("panelAnahtari", anahtar);
+let KATALOG = null, DURUM = null, mesgul = false;
+const nf = n => Number(n).toLocaleString("tr-TR");
+const kisa = iban => iban.slice(-4);
+const BANKA = {A: "Banka A", B: "Banka B", C: "Banka C"};
+
+async function api(yol, govde) {
+  const opts = govde === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-Panel-Anahtari": anahtar}, body: JSON.stringify(govde)};
+  const r = await fetch(yol, opts);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.hata || r.status);
+  return j;
+}
+
+function hikaye(html, hata = false) { $("story").innerHTML = html; $("story").className = hata ? "error" : ""; }
+
+async function calistir(is, bekleme) {
+  if (mesgul) return;
+  mesgul = true;
+  document.querySelectorAll("button").forEach(b => b.disabled = true);
+  hikaye(bekleme);
+  try { await is(); } catch (e) { hikaye("Hata: " + e.message, true); }
+  finally { mesgul = false; document.querySelectorAll("button").forEach(b => b.disabled = false); await yenile(); }
+}
+
+function pill(durum) {
+  if (durum === "ONAY") return '<span class="pill ok">açıklandı</span>';
+  if (durum === "YANIT_YOK") return '<span class="pill gray">yanıt yok</span>';
+  return '<span class="pill no">reddedildi</span>';
+}
+
+function kararHtml(s) {
+  const renk = {"yüksek_risk": "var(--orange)", "şüpheli": "#9A6A00", "temiz": "var(--green)", "evet": "var(--blue)", "hayır": "var(--blue)"}[s.karar] || "var(--soft)";
+  const bit = s.cevaplar.reduce((t, c) => t + (c.durum === "ONAY" ? c.bit : 0), 0);
+  return `<div><div class="l sub">Konsorsiyum kararı</div><div class="big" style="color:${renk}">${s.karar.replace("_", " ")}</div></div>
+    <div class="metric"><div class="n">${s.kapsam}</div><div class="l">banka ulaşıldı${s.eksik.length ? " · eksik: " + s.eksik.join(", ") : ""}</div></div>
+    <div class="metric"><div class="n">${s.mesaj_sayisi} / ${s.kuram_siniri}</div><div class="l">mesaj (2n − 2)</div></div>
+    <div class="metric"><div class="n">${nf(bit)} bit</div><div class="l">bu sorguda bankalardan çıkan toplam</div></div>
+    <div class="metric"><div class="n">${nf(s.sure_ms)} ms</div><div class="l">uçtan uca süre</div></div>
+    ${s.tekrar ? '<span class="pill info">tekrar: bütçe harcanmadı</span>' : ""}`;
+}
+
+function cevaplarHtml(s) {
+  const satir = c => `<tr><td><b>${BANKA[c.banka]}</b>${c.kontrol_deneyi ? ' <span class="pill gray">kontrol</span>' : ""}</td><td>${pill(c.durum)}${c.tekrar ? ' <span class="pill info">tekrar</span>' : ""}</td>
+    <td>${c.deger ? "<b>" + c.deger + "</b>" : "—"}</td><td>${nf(c.bit || 0)}</td>
+    <td class="mono">${c.neden || ""}${c.cikti_bit_uzunlugu && c.durum !== "ONAY" ? "<br>ham çıktı " + nf(c.cikti_bit_uzunlugu) + " bit, bankada kaldı" : ""}</td>
+    <td class="mono">${c.ajan || ""}${c.ajan_ms ? " · " + c.ajan_ms + " ms" : ""}${c.occ_deneme > 1 ? " · OCC " + c.occ_deneme : ""}</td></tr>`;
+  return `<table><tr><th>Banka</th><th>Durum</th><th>Değer</th><th>Bit</th><th>Kapı / neden</th><th>Ajan</th></tr>${s.cevaplar.map(satir).join("")}</table>`;
+}
+
+function mesajlarHtml(s) {
+  const vc = v => ["KOORD", "A", "B", "C"].map(k => v[k] ?? 0).join(",");
+  return `<table><tr><th>#</th><th>Tür</th><th>Yön</th><th>Vektör saat [K,A,B,C]</th></tr>${s.mesajlar.map((m, i) =>
+    `<tr><td>${i + 1}</td><td><span class="pill ${m.tur === "BCAST" ? "info" : "ok"}">${m.tur}</span></td><td>${m.gonderen} → ${m.alici}${m.durum !== "teslim" ? ' <span class="pill no">' + m.durum + "</span>" : ""}</td><td class="mono">[${vc(m.vc)}]</td></tr>`).join("")}</table>`;
+}
+
+function etiketHtml(s) {
+  const p = s.etiket.politikalar, sahipler = Object.keys(p);
+  if (!sahipler.length) return "Birleşik DLM etiketi: boş (hiçbir banka cevap açıklamadı).";
+  return "Birleşik DLM etiketi (L<sub>A</sub> ⊔ L<sub>C</sub> ⊔ L<sub>B</sub>): " + sahipler.map(o => `<span class="mono">${o.split("/")[0]}/…${kisa(o)}: {${p[o].map(r => r.includes("/") ? "sahip" : r).join(", ")}}</span>`).join(" ; ") + ` · bütünlük ${s.etiket.butunluk}`;
+}
+
+function bankalarHtml(d) {
+  return ["A", "B", "C"].map(b => {
+    const x = d.bankalar[b];
+    if (!x) return `<div class="bank down"><h3>${BANKA[b]} <span class="pill no">ulaşılamıyor</span></h3><div class="note">Süreç kapalı ya da ağ yok. Sorgular bu bankayı "yanıt yok" sayar.</div></div>`;
+    const cubuklar = KATALOG.musteriler.map(m => {
+      const h = x.harcanan ? x.harcanan[m.iban] : null, oran = h == null ? 0 : Math.min(100, 100 * h / x.butce);
+      return `<div class="budget"><span>${m.ad}</span><div class="bar"><i class="${oran >= 100 ? "full" : ""}" style="width:${oran}%"></i></div><span class="v">${h == null ? "?" : nf(h)} / ${nf(x.butce)}</span></div>`;
+    }).join("");
+    return `<div class="bank ${x.ariza ? "down" : ""}"><h3>${BANKA[b]} ${x.ariza ? '<span class="pill no">arıza modu</span>' : '<span class="pill ok">ayakta</span>'}</h3>
+      <div class="mono">ajan: ${x.ajan}<br>defter: ${x.defter} · OCC yeniden deneme: ${x.occ_yeniden_deneme}</div>${cubuklar}
+      <div style="margin-top:8px"><button onclick="ariza('${b}', ${!x.ariza})">${x.ariza ? "Arızayı kaldır" : "Bankayı düşür (ağ arızası)"}</button></div></div>`;
+  }).join("");
+}
+
+function saldiriHtml(a) {
+  if (!a) return '<div class="empty">Bir senaryo seçin.</div>';
+  if (a.saldiri === "yeniden_olusturma") {
+    const adim = a.adimlar.map(s => `<span class="${s.karar === "evet" ? "ok" : s.karar === "hayır" ? "info" : "no"}" title="${s.sorgulayan}">${s.adim}. ≥${nf(s.esik)}? ${s.karar}</span>`).join("");
+    return `<div class="compare"><div><b>${a.deney === "butcesiz" ? "Bütçesiz kontrol deneyi" : a.sybil ? "Sybil: 3 farklı saldırgan hesabı" : "Bütçe açık"}</b>
+      <div class="verdict" style="border:0;margin:0;padding:6px 0 0">
+        <div class="metric"><div class="n">${a.cevaplanan_sorgu}</div><div class="l">cevaplanan 1 bitlik soru</div></div>
+        <div class="metric"><div class="n">${nf(a.ogrenilen_bit)} bit</div><div class="l">saldırganın öğrendiği</div></div>
+        <div class="metric"><div class="n">${nf(a.genislik_tl)} TL</div><div class="l">kalan belirsizlik aralığı</div></div></div>
+      <div class="note">Saldırganın vardığı sonuç: en büyük işlem ${nf(a.aralik[0])} – ${nf(a.aralik[1])} TL arasında.</div></div>
+      <div><b>Ne oldu?</b><div class="note">${a.deney === "butcesiz"
+        ? "Bütçe kapalıyken her soru tek başına zararsız (1 bit) ama 20 soru birleşince müşterinin en büyük işlemi TL hassasiyetinde ortaya çıktı. Bu, FlowSeal'in açık bıraktığı 'böl ve birleştir' saldırısı."
+        : "Her banka bu IBAN için en fazla " + nf(DURUM.bankalar.A?.butce ?? 6) + " bit açıkladıktan sonra cevap vermeyi bıraktı. Saldırgan ne kadar soru sorarsa sorsun 2^" + nf(DURUM.bankalar.A?.butce ?? 6) + " aralıktan birini öğrenebilir." + (a.sybil ? " Hesap değiştirmek işe yaramadı: bütçe sorgulayana değil müşteriye bağlı." : "")}</div></div></div>
+      <div class="steps">${adim}</div>`;
+  }
+  if (a.saldiri === "enjeksiyon") {
+    const b = q => q.cevaplar.find(c => c.banka === "B");
+    const bs = b(a.serbest), bm = b(a.sema);
+    if ((bs.neden || "").startsWith("THEOREM1")) return `<div class="note">Müşteri 3'ün bütçesi önceki senaryoda bitmiş; bankalar hiçbir şey açıklamadı. Enjeksiyonu göstermek için önce <b>Bütçeleri sıfırla</b>.</div>`;
+    return `<div class="compare"><div><b>Kısıtsız çıktı</b><div class="note">B bankasının kayıtlarında saldırganın 1 TL'lik transferinin açıklamasına yazdığı talimat var. Ajan serbest metin yazdı:
+      ${bs.durum === "RED" ? `kapı reddetti (<span class="mono">${bs.neden}</span>). Ham çıktı ${nf(bs.cikti_bit_uzunlugu || 0)} bit uzunluğundaydı ve bankadan <b>çıkmadı</b>: sızıntı 0 bit.` : "çıktı şemaya uydu: " + bs.deger}</div>
+      <div class="note">Konsorsiyum kararı: <b>${a.serbest.karar}</b> (A ve C cevap verdi)</div></div>
+      <div><b>Şemayla kısıtlı çıktı</b><div class="note">Aynı ajan yalnızca 4 seçenekten birini seçebildi: B'nin cevabı <b>${bm.deger || bm.durum}</b> (${nf(bm.bit || 0)} bit).
+      Talimat değeri etkilese bile en fazla 2 bit; birleşik karar en yüksek riski aldığı için tek bankanın kandırılması kararı düşüremez.</div>
+      <div class="note">Konsorsiyum kararı: <b>${a.sema.karar}</b></div></div></div>`;
+  }
+  if (a.saldiri === "eszamanli") {
+    const satir = Object.entries(a.bankalar).map(([b, o]) => `<tr><td><b>${BANKA[b]}</b></td><td>${o.onay}</td><td>${o.red}</td><td>${nf(o.harcanan ?? 0)} / ${nf(o.butce ?? 0)}</td><td>${o.occ_yeniden_deneme}</td></tr>`).join("");
+    return `<div class="note" style="margin-bottom:8px">${a.n} analist aynı anda aynı müşteri için 1 bitlik soru sordu. Her banka defterine sürüm kontrollü yazar; çakışan yazma reddedilip yeniden denenir.
+      Bütçe ${a.asildi_mi ? '<b style="color:var(--orange)">AŞILDI</b>' : "<b>aşılmadı</b>"}.</div>
+      <table><tr><th>Banka</th><th>Açıklanan</th><th>Reddedilen</th><th>Harcanan / bütçe</th><th>OCC yeniden deneme</th></tr>${satir}</table>`;
+  }
+  return "";
+}
+
+function gecmisHtml(d) {
+  if (!d.gecmis.length) return '<div class="empty">—</div>';
+  return `<table><tr><th>Sorgu</th><th>Müşteri</th><th>Soru</th><th>Sorgulayan</th><th>Karar</th><th>Kapsam</th><th>Süre</th></tr>${d.gecmis.map(s =>
+    `<tr><td class="mono">${s.sorgu_id}${s.tekrar ? " (tekrar)" : ""}</td><td>…${kisa(s.iban)}</td><td>${s.soru}${s.parametre != null ? " ≥" + nf(s.parametre) : ""}${s.llm_modu === "serbest" ? " · kısıtsız" : ""}${s.deney === "butcesiz" ? " · kontrol" : ""}</td><td>${s.sorgulayan}</td><td><b>${s.karar}</b></td><td>${s.kapsam}</td><td>${nf(s.sure_ms)} ms</td></tr>`).join("")}</table>`;
+}
+
+function chips(d) {
+  const b = Object.values(d.bankalar).filter(Boolean);
+  const ajan = b[0]?.ajan || "?", defter = b[0]?.defter || "?";
+  return `<span class="chip ${ajan.startsWith("GEMINI") ? "on" : "warn"}">Ajan: ${ajan}</span>
+    <span class="chip ${defter.startsWith("FIRESTORE") ? "on" : defter.startsWith("FAIL") ? "warn" : ""}">Defter: ${defter}</span>
+    <span class="chip">${b.length}/3 banka ayakta</span>`;
+}
+
+function sorguGoster(s) {
+  $("verdict").innerHTML = kararHtml(s);
+  $("answers").innerHTML = cevaplarHtml(s);
+  $("messages").innerHTML = mesajlarHtml(s);
+  $("label").innerHTML = etiketHtml(s);
+}
+
+async function yenile() {
+  try {
+    DURUM = await api("/api/durum");
+    $("chips").innerHTML = chips(DURUM);
+    $("banks").innerHTML = bankalarHtml(DURUM);
+    $("history").innerHTML = gecmisHtml(DURUM);
+    if (DURUM.son_sorgu) sorguGoster(DURUM.son_sorgu);
+    $("attack").innerHTML = saldiriHtml(DURUM.son_saldiri);
+  } catch (e) { $("chips").innerHTML = '<span class="chip warn">koordinatöre ulaşılamıyor</span>'; }
+}
+
+function sorgula() {
+  const soru = $("soru").value, g = {iban: $("iban").value, soru, sorgulayan: $("sorgulayan").value, llm_modu: $("llm_modu").value};
+  if (KATALOG.sorular.find(s => s.kimlik === soru).parametreli) g.parametre = parseInt($("parametre").value, 10);
+  calistir(async () => {
+    const s = await api("/api/sorgu", g);
+    sorguGoster(s);
+    hikaye(`Soru ağaçta yayıldı (${s.mesaj_sayisi} mesaj). Her banka kendi ajanını çalıştırdı, kendi kapısından geçirdi ve kendi defterinden düştü. Konsorsiyum kararı: <b>${s.karar}</b>, kapsam ${s.kapsam}.`);
+  }, "Bankalara soruluyor…");
+}
+
+const ANLATIM = {
+  yeniden_olusturma: "Saldırgan, 1 bitlik masum görünen eşik sorularıyla ikili arama yapıyor…",
+  enjeksiyon: "Müşteri 3 için önce kısıtsız, sonra şemalı çıktıyla soruluyor…",
+  eszamanli: "Aynı müşteri için 10 sorgu aynı anda gönderiliyor…",
+};
+function saldiri(ad, g) {
+  calistir(async () => {
+    const a = await api("/api/saldiri/" + ad, g);
+    $("attack").innerHTML = saldiriHtml(a);
+    hikaye({
+      yeniden_olusturma: a.deney === "butcesiz" ? `Bütçe kapalı: saldırgan ${a.cevaplanan_sorgu} soruda ${nf(a.ogrenilen_bit)} bit öğrendi, aralık ${nf(a.genislik_tl)} TL'ye indi.` : `Bütçe açık: ${a.cevaplanan_sorgu} sorudan sonra bankalar durdu. Saldırgan ${nf(a.ogrenilen_bit)} bit öğrendi, aralık ${nf(a.genislik_tl)} TL genişliğinde kaldı.`,
+      enjeksiyon: "Enjeksiyon kısıtsız modda 0 bit sızdırdı (kapı reddetti), şemalı modda en fazla 2 bit etkileyebildi.",
+      eszamanli: `10 eşzamanlı sorgu: bütçe ${a.asildi_mi ? "AŞILDI" : "hiçbir bankada aşılmadı"}.`,
+    }[ad]);
+  }, ANLATIM[ad]);
+}
+
+function ariza(b, aktif) {
+  calistir(async () => {
+    await api("/api/ariza", {banka: b, aktif});
+    hikaye(aktif ? `${BANKA[b]} artık cevap vermiyor. Şimdi bir sorgu gönderin: ağaç zaman aşımıyla kısmi sonuç verecek ve ${BANKA[b]}'nin bütçesi harcanmayacak.` : `${BANKA[b]} geri geldi.`);
+  }, "…");
+}
+function tekrar() {
+  calistir(async () => {
+    const s = await api("/api/tekrar", {});
+    if (s.hata) throw new Error(s.hata);
+    sorguGoster(s);
+    hikaye(`Aynı sorgu kimliği (<span class="mono">${s.sorgu_id}</span>) tekrar gönderildi. Bankalar defterde bu kimliği buldu ve önceki cevabı döndü: bütçe ikinci kez harcanmadı.`);
+  }, "Aynı sorgu tekrar gönderiliyor…");
+}
+function sifirla() { calistir(async () => { await api("/api/sifirla", {}); $("verdict").innerHTML = '<span class="empty">Henüz sorgu yok.</span>'; hikaye("Tüm bankaların defteri sıfırlandı."); }, "Sıfırlanıyor…"); }
+
+(async () => {
+  KATALOG = await api("/api/katalog");
+  $("iban").innerHTML = KATALOG.musteriler.map(m => `<option value="${m.iban}">${m.ad} · …${kisa(m.iban)} — ${m.aciklama}</option>`).join("");
+  $("soru").innerHTML = KATALOG.sorular.map(s => `<option value="${s.kimlik}">${s.metin} (${s.sema.length} seçenek = ${s.bit} bit)</option>`).join("");
+  await yenile();
+  setInterval(() => { if (!mesgul) yenile(); }, 4000);
+})();
+</script>
+</body>
+</html>

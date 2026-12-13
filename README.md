@@ -99,10 +99,11 @@ src/
 ├── core/      # DLM etiketleri, vektör saat, G-Counter, yayılan ağaç, karar kapısı
 ├── mutex/     # Ricart-Agrawala ve Firestore bütçe defteri
 ├── stream/    # Kafka olay yolu, kapı konteyneri, denetim analizi
-└── web/       # Kontrol paneli (FastAPI ya da standart kütüphane HTTP sunucusu)
+├── web/       # Kontrol paneli (FastAPI ya da standart kütüphane HTTP sunucusu)
+└── konsorsiyum/  # v1: bankalar arası dolandırıcılık konsorsiyumu (4 ayrı HTTP düğümü)
 tests/         # Aşama aşama doğrulama testleri
 presentation/  # Komut satırı demosu ve örnek çıktı kaydı
-docker/        # docker-compose (Kafka + 3 kapı + panel) ve Cloud Run betiği
+docker/        # docker-compose (Kafka + 3 kapı + panel, konsorsiyum) ve Cloud Run betikleri
 Dockerfile
 ```
 
@@ -137,10 +138,51 @@ GCP_PROJECT_ID=<proje-id> bash docker/deploy_cloud_run.sh
 
 Betik gerekli API'leri açar, Firestore veritabanını oluşturur, Cloud Run hesabına Firestore erişimi verir ve paneli yayınlar. Panelde senaryo 3c çalıştırıldığında sağ üstte **Defter: gerçek Firestore** görünüyorsa bütçe defteri Firestore'daki `dlm_gate/budget_ledger` belgesindedir; bağlantı kurulamazsa sistem yerel deftere dönmez, kapalı kalır (fail-closed): panel `FAIL_CLOSED (...)` gösterir ve tüm sorgular 0 bit ile reddedilir.
 
+## v1: Bankalar arası dolandırıcılık konsorsiyumu
+
+Üç banka müşteri verisini paylaşmadan "bu IBAN şüpheli mi?" sorusuna birlikte cevap verir. Her banka ayrı bir süreçtir (bulutta ayrı bir Cloud Run servisi); kendi sentetik işlem verisini, kendi ajanını, kendi kapısını ve kendi bütçe defterini tutar. Koordinatör ham veriyi hiç görmez.
+
+- **Ağaç:** KOORD → A → C ve KOORD → B. Banka A ara düğümdür: yayını C'ye iletir, C'nin cevabını ve DLM etiketini kendi cevabıyla birleştirir. Tüm bankalar ayaktayken 2n − 2 = 6 HTTP mesajı; vektör saatler mesajlarla taşınır.
+- **Merkezsiz gevşetme:** Her banka yalnızca kendi sahibi olduğu `banka/IBAN` politikasını gevşetir ve bedelini kendi defterinden öder.
+- **Bütçe IBAN başına:** Sorgulayandan bağımsızdır; saldırgan hesap değiştirse de (Sybil) aynı bütçeden harcar.
+- **Ajan:** Gemini (varsayılan `gemini-3.5-flash-lite`, `GEMINI_MODEL` ile değişir) enum kısıtlı yapılandırılmış çıktı ile çağrılır. Bulutta Vertex AI üzerinden bankanın servis kimliğiyle (`GEMINI_ARKA_UC=vertex`, API anahtarı yok), yerelde `GEMINI_API_KEY` ile AI Studio üzerinden. İkisi de yoksa açıkça `KURAL_TABANLI` etiketli kural ajanı çalışır. Ajan hata verirse banka hiçbir şey açıklamaz.
+- **Defter:** IBAN başına sürüm kontrollü yazma (OCC). `sorgu_id` harcamayla aynı işlemde kaydedilir, bu yüzden aynı sorgunun tekrarı bütçeyi ikinci kez düşmez. `GCP_PROJECT_ID` varken bankanın kendi Firestore veritabanı kullanılır; ulaşılamazsa fail-closed.
+- **Hata toleransı:**
+  - Bağlantı reddedilirse aynı `sorgu_id` ile bir kez yeniden denenir.
+  - Zaman aşımında yeniden denenmez.
+  - Cevap vermeyen banka `YANIT_YOK` sayılır; karar kalan bankalarla verilir (kapsam 2/3) ve o bankanın bütçesi harcanmaz.
+
+| Senaryo (bütçe 6 bit) | Sonuç |
+|---|---|
+| Yeniden oluşturma: 1 bitlik eşik sorularıyla ikili arama | 6 cevaptan sonra durur. Saldırgan 6 bit öğrenir, en büyük işlem 16.384 TL genişliğinde bir aralıkta kalır |
+| Aynı saldırı, bütçesiz kontrol deneyi | 20 soruda tutar TL hassasiyetinde bulunur (287.450 TL) |
+| Sybil: 3 farklı saldırgan hesabı | Yine 6 cevap; bütçe müşteriye bağlı |
+| Enjeksiyon (B'deki işlem açıklamasında talimat) | Kısıtsız çıktı kapıda reddedilir, 0 bit; şemalı çıktı en fazla 2 bit |
+| 10 eşzamanlı sorgu | Her banka tam 6 cevap verir, harcanan bütçeyi aşmaz |
+| B bankası düşer | Kapsam 2/3, 5 mesaj, B'nin bütçesi değişmez |
+
+```bash
+# Testler (4 düğüm yerel portlarda gerçek HTTP sunucusu olarak kalkar)
+python tests/test_faz7.py
+
+# 4 ayrı süreç + panel -> http://127.0.0.1:8100
+python -m src.konsorsiyum.yerel
+
+# Docker: 4 konteyner; bir bankayı gerçekten çökertmek için: docker compose ... stop banka-b
+docker compose -f docker/docker-compose.konsorsiyum.yml up -d --build
+
+# Cloud Run: tek imaj, 4 servis, banka başına servis hesabı + Firestore veritabanı, Vertex AI
+GCP_PROJECT_ID=<proje-id> bash docker/deploy_konsorsiyum.sh
+```
+
+Bulutta bankalar herkese kapalıdır. Yalnızca koordinatörün servis hesabı (ve ağaçta A → C için Banka A'nınki) kimlik jetonuyla çağırabilir. Her bankanın servis hesabı IAM koşuluyla yalnızca kendi Firestore veritabanına erişir. Gemini'yi her banka Vertex AI üzerinden kendi servis kimliğiyle çağırır; ortada sızabilecek bir model anahtarı yoktur. Panel anahtarı Secret Manager'dadır. Loglar tek satır JSON'dur; Cloud Logging'de `jsonPayload.sorgu_id` ile bir sorgunun dört servisteki izi bulunur.
+
 ## Sınırlar
 
 - Ağaç topolojisi sabittir.
-- LLM ajanlarının şemadan seçimi prototipte simüle edilir.
+- v0'da LLM ajanlarının şemadan seçimi simüle edilir; v1'de anahtar verilirse gerçek Gemini çağrılır.
+- v1'de bankalar dürüst varsayılır: bilerek yalan söyleyen (Byzantine) bir banka birleşik kararı bozabilir.
+- v1'de yayın zaman aşımına uğrar ama banka işlemi bitirmişse, bütçe harcanmış olur ve cevap kaybolur. Bağlantı reddinde yapılan yeniden deneme güvenlidir, zaman aşımında yeniden deneme yapılmaz.
 - Yerel kapıların bütçe defteri bellektedir; kapı yeniden başlarsa sıfırlanır.
 - Ricart-Agrawala her girişte 2(N − 1) mesaj gerektirir; kapı sayısı arttıkça merkezi işlem deposu daha uygun hale gelir.
 
@@ -157,16 +199,18 @@ Betik gerekli API'leri açar, Firestore veritabanını oluşturur, Cloud Run hes
 **Bilgi akışı kontrolü**
 
 6. A. C. Myers, B. Liskov. *A Decentralized Model for Information Flow Control.* SOSP, 1997. https://doi.org/10.1145/268998.266669
-7. S. Zdancewic, A. C. Myers. *Robust Declassification.* IEEE CSFW, 2001.
-8. G. Smith. *On the Foundations of Quantitative Information Flow.* FoSSaCS, 2009. https://doi.org/10.1007/978-3-642-00596-1_21
+7. A. C. Myers, B. Liskov. *Protecting Privacy Using the Decentralized Label Model.* ACM TOSEM, 2000. https://doi.org/10.1145/363516.363526
+8. S. Zdancewic, A. C. Myers. *Robust Declassification.* IEEE CSFW, 2001.
+9. A. Sabelfeld, D. Sands. *Declassification: Dimensions and Principles.* Journal of Computer Security, 2009.
+10. G. Smith. *On the Foundations of Quantitative Information Flow.* FoSSaCS, 2009. https://doi.org/10.1007/978-3-642-00596-1_21
 
 **LLM ajan güvenliği**
 
-9. E. Debenedetti vd. *Defeating Prompt Injections by Design* (CaMeL), 2025. https://arxiv.org/abs/2503.18813
-10. M. Costa vd. *Securing AI Agents with Information-Flow Control* (FIDES), 2025. https://arxiv.org/abs/2505.23643
-11. S. A. Siddiqui vd. *Permissive Information-Flow Analysis for Large Language Models*, 2024. https://arxiv.org/abs/2410.03055
-12. O. Tailor. *Verifier-Bound Communication for LLM Agents: Certified Bounds on Covert Signaling*, 2026. https://arxiv.org/abs/2603.00381
-13. E. Debenedetti vd. *AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents.* NeurIPS, 2024. https://arxiv.org/abs/2406.13352
+11. E. Debenedetti vd. *Defeating Prompt Injections by Design* (CaMeL), 2025. https://arxiv.org/abs/2503.18813
+12. M. Costa vd. *Securing AI Agents with Information-Flow Control* (FIDES), 2025. https://arxiv.org/abs/2505.23643
+13. S. A. Siddiqui vd. *Permissive Information-Flow Analysis for Large Language Models*, 2024. https://arxiv.org/abs/2410.03055
+14. O. Tailor. *Verifier-Bound Communication for LLM Agents: Certified Bounds on Covert Signaling*, 2026. https://arxiv.org/abs/2603.00381
+15. E. Debenedetti vd. *AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents.* NeurIPS, 2024. https://arxiv.org/abs/2406.13352
 
 ---
 
